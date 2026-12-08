@@ -67,6 +67,7 @@ canvas.strip{image-rendering:pixelated;width:100%;max-width:768px;height:26px;di
       <span class="pill"><b>5</b> bloques conv</span>
       <span class="pill"><b id="nparams">—</b> parámetros</span>
       <span class="pill"><b>10</b> comandos</span>
+      <span class="pill" id="trained" style="display:none">entrenada · val <b></b></span>
     </div>
   </div>
   <div class="controls">
@@ -106,7 +107,8 @@ function conv(x,W,b,co){const{c,h,w}=x,y=T(co,h,w),X=x.data;
         for(let dj=-1;dj<=1;dj++){const jj=j+dj;if(jj<0||jj>=w)continue;s+=W[wb+(di+1)*3+dj+1]*X[xb+ii*w+jj]}}}
     y.data[(o*h+i)*w+j]=s}
   return y}
-function bn(x){const y=T(x.c,x.h,x.w),n=x.h*x.w;
+function bn(x,P){const y=T(x.c,x.h,x.w),n=x.h*x.w;
+  if(P){for(let c=0;c<x.c;c++){const s=P.g[c]/Math.sqrt(P.v[c]+1e-5);for(let i=0;i<n;i++)y.data[c*n+i]=(x.data[c*n+i]-P.m[c])*s+P.b[c]}return y}
   for(let c=0;c<x.c;c++){let m=0,v=0;for(let i=0;i<n;i++)m+=x.data[c*n+i];m/=n;
     for(let i=0;i<n;i++){const d=x.data[c*n+i]-m;v+=d*d}v/=n;const s=1/Math.sqrt(v+1e-5);
     for(let i=0;i<n;i++)y.data[c*n+i]=(x.data[c*n+i]-m)*s}
@@ -124,9 +126,15 @@ function vec(n){const v=T(1,1,n);v.vec=true;return v}
 const wr=mulberry32(7),wg=gaussFrom(wr);
 function convW(ci,co){const W=new Float32Array(co*ci*9),s=Math.sqrt(2/(ci*9));for(let i=0;i<W.length;i++)W[i]=wg()*s;return{W,b:new Float32Array(co),ci,co}}
 const nF=16;
-const CW=[convW(1,nF),convW(nF,2*nF),convW(2*nF,4*nF),convW(4*nF,4*nF),convW(4*nF,4*nF)];
-const FCW=new Float32Array(10*256);for(let i=0;i<FCW.length;i++)FCW[i]=wg()/16;
-const FCB=new Float32Array(10);
+let CW=[convW(1,nF),convW(nF,2*nF),convW(2*nF,4*nF),convW(4*nF,4*nF),convW(4*nF,4*nF)];
+let FCW=new Float32Array(10*256);for(let i=0;i<FCW.length;i++)FCW[i]=wg()/16;
+let FCB=new Float32Array(10);
+let TRAINED=null; // {examples, val_acc}
+function loadTrained(j){const sd=j.state_dict,f=k=>Float32Array.from(sd[k]);
+  CW=CW.map((cw,i)=>({ci:cw.ci,co:cw.co,W:f(`${i}.0.weight`),b:f(`${i}.0.bias`),bn:{g:f(`${i}.1.weight`),b:f(`${i}.1.bias`),m:f(`${i}.1.running_mean`),v:f(`${i}.1.running_var`)}}));
+  FCW=f('8.weight');FCB=f('8.bias');
+  TRAINED={val_acc:j.val_acc,examples:j.examples.map(e=>{const x=T(1,32,74);x.data.set(e.x);return{y:e.y,x}})}}
+function example(word,seed){const ex=TRAINED.examples.filter(e=>e.y===word);return ex.length?ex[seed%ex.length]:null}
 
 // ---------- espectrograma sintético ----------
 function synth(word,seed){
@@ -156,7 +164,7 @@ function build(x0){
   let x=x0;
   CW.forEach((cw,i)=>{const ops=[],withPool=i<3;
     const c=conv(x,cw.W,cw.b,cw.co);ops.push({name:'Conv 3×3',kind:'conv',desc:`${cw.co} filtros 3×3 · padding 1 · ${cw.ci} → ${cw.co} canales`,input:x,out:c,params:cw.ci*cw.co*9+cw.co});
-    const b=bn(c);ops.push({name:'BatchNorm',kind:'bn',desc:'Normaliza cada canal (media 0, varianza 1)',out:b,params:2*cw.co});
+    const b=bn(c,cw.bn);ops.push({name:'BatchNorm',kind:'bn',desc:cw.bn?'Normaliza cada canal con las estadísticas del entrenamiento':'Normaliza cada canal (media 0, varianza 1)',out:b,params:2*cw.co});
     const rl=relu(b);ops.push({name:'ReLU',kind:'relu',desc:'max(0, x) · los negativos pasan a 0',out:rl,params:0});
     x=rl;
     if(withPool){x=pool(rl,3,3,2,2,1,1);ops.push({name:'MaxPool 3×3',kind:'pool',desc:'Ventana 3×3 · stride 2 → la mitad de alto y ancho',out:x,params:0})}
@@ -266,7 +274,7 @@ function renderDetail(){
         :`<div style="left:${v<0?50+v/mx*50:50}%;width:${Math.abs(v)/mx*50}%;background:${v<0?'#64748b':COL.fc}"></div><div style="left:50%;width:1px;background:#4a5266"></div>`;
       g.insertAdjacentHTML('beforeend',`<span class="lb${o===best?' top':''}">${WORDS[o][0]}</span><div class="tr">${tr}</div><span class="v">${soft?(v*100).toFixed(1)+' %':v.toFixed(2)}</span>`)}
     body.appendChild(g);
-    body.insertAdjacentHTML('beforeend','<div class="note">Pesos aleatorios: la red aún no está entrenada.</div>');
+    body.insertAdjacentHTML('beforeend',TRAINED?`<div class="note">Palabra real: <b style="color:#fff">${WORDS[cur.y][0]}</b> ${best===cur.y?'✓':'✗'}</div>`:'<div class="note">Pesos aleatorios: la red aún no está entrenada.</div>');
     return}
   // rejilla de canales
   const sc=out.c===1?Math.min(8,Math.floor(560/out.w)):Math.max(2,Math.min(Math.floor(150/out.w),Math.floor(90/out.h)));
@@ -306,10 +314,12 @@ function convAnim(op,oc){
 let seed=1;
 const ws=$('word');WORDS.forEach((w,i)=>ws.insertAdjacentHTML('beforeend',`<option value="${i}">${w[0]}</option>`));
 ws.value=3;
-function run(){stages=build(synth(+ws.value,seed));drawArch();renderDetail()}
+let cur={y:0};
+function run(){const w=+ws.value;cur=TRAINED?example(w,seed)||{y:w,x:synth(w,seed)}:{y:w,x:synth(w,seed)};stages=build(cur.x);drawArch();renderDetail()}
 ws.onchange=run;$('regen').onclick=()=>{seed++;run()};
 $('nparams').textContent=(CW.reduce((a,c)=>a+c.ci*c.co*9+c.co+2*c.co,0)+2570).toLocaleString('es-ES');
-sel=1;opSel=0;run();
+sel=1;opSel=0;
+fetch('weights.json').then(r=>r.ok?r.json():null).then(j=>{if(j){loadTrained(j);const p=$('trained');p.style.display='';p.querySelector('b').textContent=j.val_acc!=null?(j.val_acc>1?j.val_acc:j.val_acc*100).toFixed(1)+' %':'✓'}}).catch(()=>{}).finally(run);
 </script>
 </body>
 </html>
