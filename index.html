@@ -62,7 +62,10 @@ canvas.strip{image-rendering:pixelated;width:100%;max-width:768px;height:26px;di
 .lc{display:grid;grid-template-columns:290px 1fr;gap:22px;padding:18px 20px;margin-bottom:14px}
 @media(max-width:820px){.lc{grid-template-columns:1fr}}
 .lt{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:650;margin-bottom:4px}
-.lt i{width:11px;height:11px;border-radius:50%}
+.lt i{width:11px;height:11px;border-radius:50%;flex:none}
+.lphr{color:var(--mu);font-size:13.5px;margin:2px 0 0 20px}
+.hcap{color:var(--mu);font-size:12px;margin-top:3px}
+.hcap b{color:var(--tx);font-weight:600}
 .code{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#a5adbf;background:#11141b;border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin:8px 0 12px;word-break:break-word}
 .row{display:grid;grid-template-columns:82px 1fr 44px;align-items:center;gap:8px;margin:7px 0;font-size:13.5px}
 .row label{color:var(--mu)}
@@ -470,11 +473,11 @@ function row(parent,label,input,out){const r=document.createElement('div');r.cla
 function slider(parent,label,min,max,step,get,set,fmt=v=>v){const i=document.createElement('input');i.type='range';i.min=min;i.max=max;i.step=step;i.value=get();
   const o=row(parent,label,i,fmt(get()));i.oninput=()=>{set(+i.value);o.textContent=fmt(+i.value);recompute()};return i}
 function select(parent,label,opts,get,set){const s=document.createElement('select');opts.forEach(([v,n])=>s.insertAdjacentHTML('beforeend',`<option value="${v}">${n}</option>`));s.value=get();s.onchange=()=>{set(s.value)};row(parent,label,s,'');return s}
-function head(card,title,color){const d=document.createElement('div');d.innerHTML=`<div class="lt"><i style="background:${color}"></i>${title}</div><div class="code"></div>`;card.appendChild(d);return[d,d.querySelector('.code')]}
+function head(card,title,color,phr){const d=document.createElement('div');d.innerHTML=`<div class="lt"><i style="background:${color}"></i>${title}</div><div class="lphr">${phr}</div><div class="code"></div>`;card.appendChild(d);return[d,d.querySelector('.code')]}
 
 // ----- Conv -----
 const C={};
-(function(){const card=$('cConv'),[ctl,code]=head(card,'Convolución','#f2b33d');C.code=code;
+(function(){const card=$('cConv'),[ctl,code]=head(card,'Convolución','#f2b33d','Una lupa que recorre la imagen buscando un patrón');C.code=code;
   C.size=select(ctl,'Kernel',[[1,'1×1'],[3,'3×3'],[5,'5×5'],[7,'7×7']],()=>S.conv.k,v=>{S.conv.k=+v;const P=presets(S.conv.k);setPreset(P[S.conv.preset]&&P[S.conv.preset][1]?S.conv.preset:'ident');buildKernel();recompute()});
   C.pre=document.createElement('select');row(ctl,'Filtro',C.pre,'');C.pre.onchange=()=>{setPreset(C.pre.value);buildKernel();recompute()};
   C.kg=document.createElement('div');C.kg.className='kgrid';ctl.appendChild(C.kg);
@@ -496,20 +499,20 @@ function buildKernel(){const k=S.conv.k,P=presets(k);C.pre.innerHTML='';for(cons
 
 // ----- BatchNorm -----
 const B={};
-(function(){const card=$('cBn'),[ctl,code]=head(card,'Batch Normalization','#3fae5a');code.textContent='nn.BatchNorm2d(1)';
-  slider(ctl,'γ (escala)',0,3,.1,()=>S.bn.g,v=>S.bn.g=v);
-  slider(ctl,'β (despl.)',-2,2,.1,()=>S.bn.b,v=>S.bn.b=v);
-  B.st=document.createElement('div');B.st.className='code';B.st.style.marginTop='12px';ctl.appendChild(B.st);
+(function(){const card=$('cBn'),[ctl,code]=head(card,'Batch Normalization','#3fae5a','Pone todos los valores en la misma escala: centrados en 0');code.textContent='nn.BatchNorm2d(1)';
+  slider(ctl,'Escala γ',0,3,.1,()=>S.bn.g,v=>S.bn.g=v);
+  slider(ctl,'Despl. β',-2,2,.1,()=>S.bn.b,v=>S.bn.b=v);
   const viz=document.createElement('div');viz.className='lviz';card.appendChild(viz);
   [B.fi,B.ci]=fig('entrada (salida de la conv)');[B.fo,B.co]=fig('salida');const ar=document.createElement('span');ar.className='arrow';ar.textContent='→';
-  const side=document.createElement('figure');B.h=document.createElement('canvas');B.h.width=240;B.h.height=120;const fc=document.createElement('figcaption');fc.innerHTML='histograma · <span style="color:#94a3b8">entrada</span> / <span style="color:#3fae5a">salida</span>';side.append(B.h,fc);
-  viz.append(B.fi,ar,B.fo,side);
+  const addH=f=>{const c=document.createElement('canvas');c.width=230;c.height=80;c.style.marginTop='10px';c.style.cursor='default';const t=document.createElement('div');t.className='hcap';f.append(c,t);return[c,t]};
+  [B.hi,B.ti]=addH(B.fi);[B.ho,B.to]=addH(B.fo);
+  viz.append(B.fi,ar,B.fo);
   B.calc=document.createElement('div');B.calc.className='calc';card.appendChild(B.calc);
   hoverable(B.co,'bn',()=>R.bn&&R.bn.y,()=>B.cell)})();
 
 // ----- Activación -----
 const A={};
-(function(){const card=$('cAct'),[ctl,code]=head(card,'Activación','#f07c2c');A.code=code;
+(function(){const card=$('cAct'),[ctl,code]=head(card,'Activación','#f07c2c','Decide qué pasa: ReLU deja pasar solo lo positivo');A.code=code;
   select(ctl,'Función',Object.entries(ACT).map(([k,v])=>[k,v[0]]),()=>S.act.type,v=>{S.act.type=v;A.ar.style.display=v==='leaky'?'':'none';recompute()});
   A.ar=document.createElement('div');ctl.appendChild(A.ar);A.ar.style.display='none';
   slider(A.ar,'Pendiente',0,.5,.01,()=>S.act.a,v=>S.act.a=v);
@@ -523,7 +526,7 @@ const A={};
 
 // ----- Pooling -----
 const P={};
-(function(){const card=$('cPool'),[ctl,code]=head(card,'Pooling','#a855f7');P.code=code;
+(function(){const card=$('cPool'),[ctl,code]=head(card,'Pooling','#a855f7','Resume cada zona y reduce el tamaño');P.code=code;
   select(ctl,'Tipo',[['max','Max'],['avg','Media']],()=>S.pool.type,v=>{S.pool.type=v;recompute()});
   slider(ctl,'Kernel',1,4,1,()=>S.pool.k,v=>{S.pool.k=v;if(S.pool.p>Math.floor(v/2)){S.pool.p=Math.floor(v/2);P.ps.value=S.pool.p;P.ps.dispatchEvent(new Event('input'))}});
   slider(ctl,'Stride',1,4,1,()=>S.pool.s,v=>S.pool.s=v);
@@ -547,12 +550,16 @@ conv(){const{xp,y}=R.conv,{k,s,p,d,K,b}=S.conv,h=hv.conv;C.cell=cellFor(Math.max
   if(!h){C.calc.textContent=`Tamaño de salida: ${sizeTxt(R.img.h,k,s,p,d,y.h)}`;return}
   const terms=win.map(([i,j],q)=>`${fp(xp.d[i*xp.w+j])}·${fp(K[q])}`);
   C.calc.textContent=`y[${h[0]},${h[1]}] = `+(k<=3?terms.join(' + '):`Σ ${k*k} productos`)+` + ${fp(b)} = ${f2(y.d[h[0]*y.w+h[1]])}`},
-bn(){const x=R.conv.y;if(!x){B.ci.width=B.co.width=0;B.calc.textContent='';B.st.textContent='';return}
+bn(){const x=R.conv.y;if(!x){B.ci.width=B.co.width=B.hi.width=B.ho.width=0;B.calc.textContent='';B.ti.textContent=B.to.textContent='';return}
   const{st,y}=R.bn,h=hv.bn;B.cell=cellFor(Math.max(x.h,x.w),230);
   draw(B.ci,x,{cell:B.cell,one:h});draw(B.co,y,{cell:B.cell,one:h});
-  B.st.textContent=`μ = ${f2(st.m)}   σ = ${f2(Math.sqrt(st.v))}\nsalida: μ = ${f2(S.bn.b)}  σ ≈ ${f2(S.bn.g)}`;B.st.style.whiteSpace='pre';
-  hist(B.h,x,y);
-  B.calc.textContent=h?`y = γ · (x − μ) / √(σ² + ε) + β = ${f2(S.bn.g)} · (${f2(x.d[h[0]*x.w+h[1]])} − ${fp(st.m)}) / ${f2(Math.sqrt(st.v+1e-5))} + ${fp(S.bn.b)} = ${f2(y.d[h[0]*y.w+h[1]])}`:'y = γ · (x − μ) / √(σ² + ε) + β'},
+  B.hi.width=B.ho.width=Math.max(160,B.ci.width);
+  let lo=Infinity,hi=-Infinity;for(const m of[x,y])for(const v of m.d){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+  const so=stats(y);
+  hist(B.hi,x,lo,hi,'#94a3b8',st.m);hist(B.ho,y,lo,hi,'#3fae5a',so.m);
+  B.ti.innerHTML=`media <b>${f2(st.m)}</b> · dispersión <b>${f2(Math.sqrt(st.v))}</b>`;
+  B.to.innerHTML=`media <b>${f2(so.m)}</b> · dispersión <b>${f2(Math.sqrt(so.v))}</b>`;
+  B.calc.textContent=h?`${f2(x.d[h[0]*x.w+h[1]])}  →  ${f2(y.d[h[0]*y.w+h[1]])}`:'Resta la media y divide por la dispersión. γ y β permiten a la red reajustarlo.'},
 act(){const x=R.bn&&R.bn.y,y=R.act;const a=ACT[S.act.type];A.code.textContent=typeof a[2]==='function'?a[2]():a[2];
   if(!x){A.ci.width=A.co.width=0;A.calc.textContent='';A.st.textContent='';plot(null);return}
   const h=hv.act;A.cell=cellFor(Math.max(x.h,x.w),230);draw(A.ci,x,{cell:A.cell,one:h});draw(A.co,y,{cell:A.cell,one:h});
@@ -568,12 +575,13 @@ pool(){const x=R.act;const{type,k,s,p}=S.pool;P.code.textContent=`nn.${type==='m
   const vals=win.map(([i,j])=>f2(xp.d[i*xp.w+j]));
   P.calc.textContent=`y[${h[0]},${h[1]}] = ${type==='max'?'max':'media'}(${k*k<=16?vals.join(', '):'…'}) = ${f2(y.d[h[0]*y.w+h[1]])}`}
 };
-function hist(cv,a,b){const ctx=cv.getContext('2d'),W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
-  let lo=Infinity,hi=-Infinity;for(const m of[a,b])for(const v of m.d){lo=Math.min(lo,v);hi=Math.max(hi,v)}if(hi-lo<1e-6){hi+=1;lo-=1}
-  const n=30,bins=m=>{const h=new Array(n).fill(0);for(const v of m.d)h[Math.min(n-1,Math.floor((v-lo)/(hi-lo)*n))]++;return h},ha=bins(a),hb=bins(b),mx=Math.max(...ha,...hb);
+function hist(cv,a,lo,hi,col,mean){const ctx=cv.getContext('2d'),W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
+  if(hi-lo<1e-6){hi+=1;lo-=1}
+  const n=24,h=new Array(n).fill(0);for(const v of a.d)h[Math.min(n-1,Math.floor((v-lo)/(hi-lo)*n))]++;const mx=Math.max(...h);
   ctx.fillStyle='#11141b';ctx.fillRect(0,0,W,H);
-  [[ha,'rgba(148,163,184,.55)'],[hb,'rgba(63,174,90,.7)']].forEach(([h,c])=>{ctx.fillStyle=c;h.forEach((v,i)=>{const bh=v/mx*(H-18);ctx.fillRect(i*W/n+1,H-14-bh,W/n-2,bh)})});
-  const z=(0-lo)/(hi-lo)*W;if(z>0&&z<W){ctx.strokeStyle='#e7e9ee';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(z,0);ctx.lineTo(z,H-14);ctx.stroke();ctx.setLineDash([])}
+  ctx.fillStyle=col;h.forEach((v,i)=>{const bh=Math.sqrt(v/mx)*(H-18);ctx.fillRect(i*W/n+1,H-14-bh,W/n-2,bh)});
+  const z=(0-lo)/(hi-lo)*W;if(z>0&&z<W){ctx.strokeStyle='#4a5266';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(z,0);ctx.lineTo(z,H-14);ctx.stroke();ctx.setLineDash([])}
+  const mz=(mean-lo)/(hi-lo)*W;ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(mz,0);ctx.lineTo(mz,H-14);ctx.stroke();ctx.lineWidth=1;
   ctx.fillStyle='#8b92a5';ctx.font='10px ui-monospace,monospace';ctx.textAlign='left';ctx.fillText(f2(lo),2,H-2);ctx.textAlign='right';ctx.fillText(f2(hi),W-2,H-2);if(z>14&&z<W-14){ctx.textAlign='center';ctx.fillText('0',z,H-2)}}
 function plot(xv){const cv=A.pl,ctx=cv.getContext('2d'),W=cv.width,f=ACT[S.act.type][1],r=3,X=v=>(v+r)/(2*r)*W,Y=v=>W-(v+r)/(2*r)*W;
   ctx.fillStyle='#11141b';ctx.fillRect(0,0,W,W);ctx.strokeStyle='#353b4b';ctx.beginPath();ctx.moveTo(0,Y(0));ctx.lineTo(W,Y(0));ctx.moveTo(X(0),0);ctx.lineTo(X(0),W);ctx.stroke();
