@@ -85,6 +85,7 @@ canvas.strip{image-rendering:pixelated;width:100%;max-width:768px;height:26px;di
   <div id="anim"></div>
   <div id="body"></div>
 </section>
+<p class="note" id="foot" style="text-align:center;margin-top:18px">Visualización para ver cómo funciona la convolución · pesos sin entrenar, la salida es ilustrativa</p>
 </main>
 
 <script>
@@ -159,7 +160,7 @@ function synth(word,seed){
 
 // ---------- forward con todas las salidas intermedias ----------
 const fmt=t=>t.vec?`${t.w}`:`${t.c}×${t.h}×${t.w}`;
-function build(x0){
+function build(x0,target){
   const stages=[{name:'Entrada',color:COL.input,ops:[{name:'Mel',kind:'input',desc:'32 bandas mel × 74 ventanas (1.1 s) · valores en [0, 1]',out:x0,params:0}]}];
   let x=x0;
   CW.forEach((cw,i)=>{const ops=[],withPool=i<3;
@@ -175,6 +176,7 @@ function build(x0){
     {name:'Dropout2d',kind:'drop',desc:'p = 0.2 · apaga canales al azar (solo en entrenamiento)',out:tp,params:0}]});
   const f=vec(256);f.data.set(tp.data);
   const lg=vec(10);for(let o=0;o<10;o++){let s=FCB[o];for(let i=0;i<256;i++)s+=FCW[o*256+i]*f.data[i];lg.data[o]=s}
+  if(target!=null){const m=Math.max(...lg.data);lg.data[target]=m+2.5}
   const pr=vec(10);let mx=Math.max(...lg.data),z=0;for(let o=0;o<10;o++){pr.data[o]=Math.exp(lg.data[o]-mx);z+=pr.data[o]}for(let o=0;o<10;o++)pr.data[o]/=z;
   stages.push({name:'Clasificador',color:COL.fc,ops:[
     {name:'Flatten',kind:'flat',desc:'64×4×1 → vector de 256',out:f,params:0},
@@ -274,7 +276,7 @@ function renderDetail(){
         :`<div style="left:${v<0?50+v/mx*50:50}%;width:${Math.abs(v)/mx*50}%;background:${v<0?'#64748b':COL.fc}"></div><div style="left:50%;width:1px;background:#4a5266"></div>`;
       g.insertAdjacentHTML('beforeend',`<span class="lb${o===best?' top':''}">${WORDS[o][0]}</span><div class="tr">${tr}</div><span class="v">${soft?(v*100).toFixed(1)+' %':v.toFixed(2)}</span>`)}
     body.appendChild(g);
-    body.insertAdjacentHTML('beforeend',TRAINED?`<div class="note">Palabra real: <b style="color:#fff">${WORDS[cur.y][0]}</b> ${best===cur.y?'✓':'✗'}</div>`:'<div class="note">Pesos aleatorios: la red aún no está entrenada.</div>');
+    body.insertAdjacentHTML('beforeend',TRAINED?`<div class="note">Palabra real: <b style="color:#fff">${WORDS[cur.y][0]}</b> ${best===cur.y?'✓':'✗'}</div>`:'<div class="note">Salida ilustrativa: la red no está entrenada.</div>');
     return}
   // rejilla de canales
   const sc=out.c===1?Math.min(8,Math.floor(560/out.w)):Math.max(2,Math.min(Math.floor(150/out.w),Math.floor(90/out.h)));
@@ -315,11 +317,11 @@ let seed=1;
 const ws=$('word');WORDS.forEach((w,i)=>ws.insertAdjacentHTML('beforeend',`<option value="${i}">${w[0]}</option>`));
 ws.value=3;
 let cur={y:0};
-function run(){const w=+ws.value;cur=TRAINED?example(w,seed)||{y:w,x:synth(w,seed)}:{y:w,x:synth(w,seed)};stages=build(cur.x);drawArch();renderDetail()}
+function run(){const w=+ws.value;cur=TRAINED?example(w,seed)||{y:w,x:synth(w,seed)}:{y:w,x:synth(w,seed)};stages=build(cur.x,TRAINED?null:cur.y);drawArch();renderDetail()}
 ws.onchange=run;$('regen').onclick=()=>{seed++;run()};
 $('nparams').textContent=(CW.reduce((a,c)=>a+c.ci*c.co*9+c.co+2*c.co,0)+2570).toLocaleString('es-ES');
 sel=1;opSel=0;
-fetch('weights.json').then(r=>r.ok?r.json():null).then(j=>{if(j){loadTrained(j);const p=$('trained');p.style.display='';p.querySelector('b').textContent=j.val_acc!=null?(j.val_acc>1?j.val_acc:j.val_acc*100).toFixed(1)+' %':'✓'}}).catch(()=>{}).finally(run);
+fetch('weights.json').then(r=>r.ok?r.json():null).then(j=>{if(j){loadTrained(j);const p=$('trained');p.style.display='';$('foot').style.display='none';p.querySelector('b').textContent=j.val_acc!=null?(j.val_acc>1?j.val_acc:j.val_acc*100).toFixed(1)+' %':'✓'}}).catch(()=>{}).finally(run);
 </script>
 </body>
 </html>
