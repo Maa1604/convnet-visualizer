@@ -21,7 +21,10 @@ select,button{background:var(--card);color:var(--tx);border:1px solid var(--line
 button:hover,select:hover{border-color:#414a5e}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px}
 #archWrap{overflow-x:auto;padding:8px 6px}
-#arch{display:block;min-width:1000px;width:100%;height:auto}
+#arch{display:block;min-width:1080px;width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:6px 22px;padding:2px 14px 8px;font-size:13px;color:var(--mu)}
+.legend b{color:var(--tx);font-weight:600}.legend .la{color:#8b92a5}.legend .lb{color:#f2b33d}
+.ann{font-size:11px;fill:#c9ceda}.ann.mu{fill:#8b92a5}.opl{font-size:10.5px;font-family:ui-monospace,Consolas,monospace}
 .blk{cursor:pointer}
 .blk .hl{opacity:0;transition:opacity .15s}
 .blk:hover .hl{opacity:.45}
@@ -107,7 +110,8 @@ input[type=range]{width:100%;accent-color:#f2b33d}
   </div>
 </header>
 
-<div class="card" id="archWrap"><svg id="arch" viewBox="0 40 1160 232"></svg></div>
+<div class="card" id="archWrap"><svg id="arch" viewBox="0 30 1260 245"></svg>
+<div class="legend"><span><b class="la">→</b> flecha = operación (conv, pool…)</span><span><b class="lb">▭</b> bloque = resultado: <b>canales × alto × ancho</b></span><span>alto = frecuencia (bandas mel) · ancho = tiempo · canales = nº de filtros</span></div></div>
 
 <section class="card" id="detail">
   <div class="dhead"><h2 id="dTitle"></h2><span class="mono" id="dMeta"></span></div>
@@ -248,7 +252,7 @@ const pts=a=>a.map(p=>p.join(',')).join(' ');
 function drawArch(){
   svg.innerHTML='';
   const defs=el('defs',{});const mk=el('marker',{id:'ah',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto'},defs);el('path',{d:'M0,0L10,5L0,10z',fill:'#4a5266'},mk);
-  const cy=135;let x=24;const ends=[];
+  const cy=140;let x=78;const ends=[];
   stages.forEach((st,si)=>{
     const g=el('g',{class:'blk'+(si===sel?' sel':'')});g.onclick=()=>{select(si,st.ops.length-1)};
     if(si<stages.length-1){
@@ -269,7 +273,15 @@ function drawArch(){
       el('text',{x:cx,y:252,'text-anchor':'middle',class:'sh'},g).textContent=fmt(t);
       // puntos de las operaciones
       const n=st.ops.length;st.ops.forEach((o,i)=>el('circle',{cx:cx+(i-(n-1)/2)*11,cy:263,r:3.5,fill:COL[o.kind]},g));
-      ends.push([x+w+dx,cy]);x+=w+dx+46;
+      if(si===0){const A='#c9ceda';
+        el('line',{x1:x-12,y1:y,x2:x-12,y2:y+h,stroke:A,'stroke-width':1});el('line',{x1:x-16,y1:y,x2:x-8,y2:y,stroke:A});el('line',{x1:x-16,y1:y+h,x2:x-8,y2:y+h,stroke:A});
+        el('text',{x:x-20,y:y+h/2,'text-anchor':'middle',class:'ann',transform:`rotate(-90 ${x-20} ${y+h/2})`}).textContent=`alto = ${t.h} (frecuencia)`;
+        el('line',{x1:x,y1:y-12,x2:x+w,y2:y-12,stroke:A});el('line',{x1:x,y1:y-16,x2:x,y2:y-8,stroke:A});el('line',{x1:x+w,y1:y-16,x2:x+w,y2:y-8,stroke:A});
+        el('text',{x:x+w/2,y:y-18,'text-anchor':'middle',class:'ann'}).textContent=`ancho = ${t.w} (tiempo)`;}
+      if(si===1){const A='#c9ceda';
+        el('line',{x1:x-4,y1:y-4,x2:x+dx-4,y2:y-dy-4,stroke:A,'stroke-width':1.2});
+        el('text',{x:x+dx/2-6,y:y-dy-14,'text-anchor':'middle',class:'ann'}).textContent=`canales = ${t.c}`;}
+      ends.push([x+w+dx,cy]);x+=w+dx+58;
     }else{
       // clasificador: vector de 256 + 10 salidas
       const f=st.ops[0].out,pr=st.ops[2].out,H=150,top=cy-H/2+4;
@@ -291,7 +303,10 @@ function drawArch(){
   });
   // flechas entre bloques
   let xs=[];svg.querySelectorAll('.blk').forEach(g=>{const r=g.querySelector('rect');xs.push(+r.getAttribute('x')+12)});
-  for(let i=0;i<ends.length;i++)el('line',{x1:ends[i][0]+8,y1:cy,x2:xs[i+1]-8,y2:cy,stroke:'#4a5266','stroke-width':1.5,'marker-end':'url(#ah)'});
+  const OPN={conv:'conv 3×3',bn:'bn',relu:'relu',pool:'pool',drop:'dropout',flat:'flatten',fc:'linear',soft:'softmax'};
+  for(let i=0;i<ends.length;i++){const x1=ends[i][0]+6,x2=xs[i+1]-6;el('line',{x1,y1:cy,x2,y2:cy,stroke:'#6b7386','stroke-width':1.5,'marker-end':'url(#ah)'});
+    const L=[];stages[i+1].ops.forEach(o=>{if(o.kind==='bn')L.push(['bn·relu',COL.relu]);else if(!['relu','drop','soft'].includes(o.kind))L.push([o.kind==='pool'&&o.name.includes('1×10')?'pool 1×10':OPN[o.kind],COL[o.kind]])});
+    L.forEach(([t,c],q)=>{el('text',{x:(x1+x2)/2,y:cy+15+q*12,'text-anchor':'middle',class:'opl',fill:c}).textContent=t})}
 }
 
 // ---------- panel de detalle ----------
